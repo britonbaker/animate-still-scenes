@@ -43,7 +43,18 @@ def sample_route(points):
     return samples, cumulative
 
 
-def make_route(canvas_size, sprite, spec, camera, depth, fps, duration):
+def view_azimuth(point, tangent):
+    """Return 0 facing the lens, 90 heading screen-right, and 180 heading away."""
+    x, _, z = point
+    dx, _, dz = tangent
+    return math.degrees(math.atan2(dx * z - dz * x, -dx * x - dz * z)) % 360
+
+
+def nearest_view(views, angle):
+    return min(views, key=lambda view: abs((view[0] - angle + 180) % 360 - 180))[1]
+
+
+def make_route(canvas_size, sprite, spec, camera, depth, fps, duration, *, views=()):
     samples, cumulative = sample_route(spec["points"])
     focal = camera["focal"]
     cx, cy = camera.get("center", [axis / 2 for axis in canvas_size])
@@ -72,10 +83,16 @@ def make_route(canvas_size, sprite, spec, camera, depth, fps, duration):
         scaled = (max(1, round(width * focal / z)), max(1, round(height * focal / z)))
         if scaled[0] > canvas_size[0] * 4 or scaled[1] > canvas_size[1] * 4:
             return  # Skip an object passing through the camera's near plane.
-        asset = sprite.resize(scaled, Image.Resampling.LANCZOS)
-        if spec.get("orient", True):
-            ax, ay = project(at(progress - .004))
-            bx, by = project(at(progress + .004))
+        before, after = at(progress - .004), at(progress + .004)
+        if views:
+            tangent = [b - a for a, b in zip(before, after)]
+            asset = nearest_view(views, view_azimuth(point, tangent))
+        else:
+            asset = sprite
+        asset = asset.resize(scaled, Image.Resampling.LANCZOS)
+        if not views and spec.get("orient", True):
+            ax, ay = project(before)
+            bx, by = project(after)
             if math.hypot(bx - ax, by - ay) > .01:
                 asset = asset.rotate(-math.degrees(math.atan2(by - ay, bx - ax)),
                                      Image.Resampling.BICUBIC, expand=True)

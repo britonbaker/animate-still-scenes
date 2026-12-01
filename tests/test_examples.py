@@ -14,7 +14,7 @@ from PIL import ImageChops
 SKILL = Path(__file__).resolve().parents[1] / "skills" / "animate-still-scenes"
 sys.path.insert(0, str(SKILL / "scripts"))
 
-from projected_routes import make_depth, make_route
+from projected_routes import make_depth, make_route, nearest_view, view_azimuth
 from render_scene import load_image, make_drift, open_scene, render
 
 
@@ -81,6 +81,32 @@ class SceneTests(unittest.TestCase):
         self.assertGreater(coverage(unobstructed, 62), 0)
         self.assertGreater(coverage(layers, 91), 0)
         self.assertIsNone(ImageChops.difference(base, render(base, layers, 62)).getbbox(alpha_only=False))
+
+
+    def test_bee_views_follow_the_camera_relative_tangent(self):
+        views = [(0, "front"), (90, "right"), (180, "rear"), (270, "left")]
+        for tangent, view in [((0, 0, -1), "front"), ((1, 0, 0), "right"),
+                              ((0, 0, 1), "rear"), ((-1, 0, 0), "left")]:
+            self.assertEqual(nearest_view(views, view_azimuth((0, 0, 8), tangent)), view)
+        self.assertEqual(nearest_view(views, 359), "front")
+        self.assertNotEqual(view_azimuth((4, 0, 8), (1, 0, 0)), 90)
+
+    def test_bee_route_uses_transparent_views_and_crosses_its_depth_plane(self):
+        config = example("bee")
+        base, layers, fps, count = open_scene(config)
+        doc = json.loads(config.read_text(encoding="utf-8"))
+        spec = doc["layers"][0]
+        views = [(view["angle"], load_image(config.parent, view["image"])) for view in spec["views"]]
+        unobstructed = [make_route(base.size, None, spec, doc["camera"], None,
+                                   fps, doc["duration"], views=views)]
+        self.assertEqual(count, 120)
+        for _, asset in views:
+            self.assertEqual(asset.size, (224, 224))
+            self.assertEqual(asset.getchannel("A").getextrema(), (0, 255))
+        visible = [render(base, layers, frame, alpha=True).getbbox() for frame in range(count)]
+        clear = [render(base, unobstructed, frame, alpha=True).getbbox() for frame in range(count)]
+        self.assertTrue(any(a is not None for a in visible))
+        self.assertTrue(any(a is None and b is not None for a, b in zip(visible, clear)))
 
 
 if __name__ == "__main__":

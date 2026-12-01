@@ -132,8 +132,18 @@ def open_scene(config, *, depth_output=None):
         elif spec["type"] == "drift":
             layers.append(make_drift(base.size, config.parent, spec, fps, duration))
         elif spec['type'] == 'route':
-            sprite = load_image(config.parent, spec['image'])
-            layers.append(make_route(base.size, sprite, spec, document['camera'], depth, fps, duration))
+            if ('image' in spec) == ('views' in spec):
+                raise ValueError("A route needs exactly one of image or views.")
+            views = []
+            for view in spec.get('views', []):
+                angle = view['angle']
+                if not 0 <= angle < 360 or any(angle == existing for existing, _ in views):
+                    raise ValueError("Route view angles must be unique and in [0, 360).")
+                views.append((angle, load_image(config.parent, view['image'])))
+            if 'views' in spec and (len(views) < 2 or len({asset.size for _, asset in views}) != 1):
+                raise ValueError("A multi-view route needs two or more views on the same-sized canvas.")
+            sprite = load_image(config.parent, spec['image']) if 'image' in spec else None
+            layers.append(make_route(base.size, sprite, spec, document['camera'], depth, fps, duration, views=views))
         else:
             raise ValueError(f"Unknown layer type {spec['type']!r}.")
     return base, layers, fps, frame_count
