@@ -1,0 +1,26 @@
+# Animate Still Scenes
+
+An open-source Agent Skill for giving a still photo a little motion without shifting the scene. It grew out of [Stickerboard](https://stickerboard.britonbaker.chatgpt.site/), where grass moves in the foreground and a balloon disappears behind the distant hills.
+
+| Sway from the original photograph | Occlusion behind a ridge |
+| --- | --- |
+| ![Two real grass stems swaying in the foreground](skills/animate-still-scenes/examples/meadow/preview.webp) | ![A balloon moving across the sky and disappearing behind the ridge](skills/animate-still-scenes/examples/ridge/preview.webp) |
+| [Still and editable scene](skills/animate-still-scenes/examples/meadow) | [Still, sprite, and editable scene](skills/animate-still-scenes/examples/ridge) |
+
+## Install
+
+Copy the entire [skill folder](skills/animate-still-scenes) into `.agents/skills/` in a Codex project or `.claude/skills/` in a Claude Code project. Start a new session and ask it to use **animate-still-scenes**. The included renderer uses [uv](https://docs.astral.sh/uv/getting-started/installation/), Python, Pillow, and OpenCV. The instructions can also be applied with an existing compositing tool.
+
+> Animate two of the foreground plants in this photo. Keep the roots and background locked to the original image. Show me a loop and export the transparent layers.
+
+## Run the examples
+
+From this repository's root:
+
+```sh
+uv run skills/animate-still-scenes/scripts/render_scene.py skills/animate-still-scenes/examples/meadow/scene.json --output .out/meadow --preview .out/meadow.webp
+uv run skills/animate-still-scenes/scripts/render_scene.py skills/animate-still-scenes/examples/ridge/scene.json --output .out/ridge-alpha --alpha --preview .out/ridge.webp
+uv run tests/test_examples.py
+```
+
+The renderer produces numbered PNG frames. Add `--alpha` when exporting layers for a web player. The optional WebP preview always shows the composite. The examples use original Stickerboard scene art and an authored balloon sprite. The scripts and example assets are included under the MIT license.

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Animate Still Scenes"
+  short_description: "Add grounded motion to a fixed image"
+  default_prompt: "Use $animate-still-scenes to animate a foreground object while keeping the surrounding scene stable."
