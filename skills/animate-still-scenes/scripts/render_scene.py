@@ -13,6 +13,8 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
+from projected_routes import make_depth, make_route
+
 
 def load_image(directory, name):
     with Image.open(directory / name) as image:
@@ -107,7 +109,7 @@ def make_drift(canvas_size, directory, spec, fps, duration):
     return draw
 
 
-def open_scene(config):
+def open_scene(config, *, depth_output=None):
     document = json.loads(config.read_text(encoding="utf-8"))
     duration = document.get("duration", 4)
     fps = document.get("fps", 24)
@@ -117,12 +119,21 @@ def open_scene(config):
     if frame_count < 1 or abs(frame_count / fps - duration) > 1e-8:
         raise ValueError("Duration times fps must be a positive whole number of frames.")
     base = load_image(config.parent, document["still"])
+    depth = make_depth(base.size, document['depth']) if 'depth' in document else None
+    if depth_output:
+        if depth is None:
+            raise ValueError("The scene has no depth definition to export.")
+        depth_output.parent.mkdir(parents=True, exist_ok=True)
+        depth.save(depth_output)
     layers = []
     for spec in document["layers"]:
         if spec["type"] == "sway":
             layers.append(make_sway(base, spec, frame_count))
         elif spec["type"] == "drift":
             layers.append(make_drift(base.size, config.parent, spec, fps, duration))
+        elif spec['type'] == 'route':
+            sprite = load_image(config.parent, spec['image'])
+            layers.append(make_route(base.size, sprite, spec, document['camera'], depth, fps, duration))
         else:
             raise ValueError(f"Unknown layer type {spec['type']!r}.")
     return base, layers, fps, frame_count
@@ -142,9 +153,10 @@ def main():
     parser.add_argument("--frame", type=int, action="append", help="Render specific zero-based frames. Repeat for multiple frames.")
     parser.add_argument("--alpha", action="store_true", help="Export moving layers on transparency.")
     parser.add_argument("--preview", type=Path, help="Also save a composited looping WebP preview.")
+    parser.add_argument('--depth-output', type=Path, help='Write the scene depth map as an 8-bit grayscale PNG.')
     options = parser.parse_args()
     try:
-        base, layers, fps, count = open_scene(options.scene)
+        base, layers, fps, count = open_scene(options.scene, depth_output=options.depth_output)
         frames = options.frame if options.frame is not None else range(count)
         if any(frame < 0 or frame >= count for frame in frames):
             raise ValueError(f"Frame must be between 0 and {count - 1}.")
